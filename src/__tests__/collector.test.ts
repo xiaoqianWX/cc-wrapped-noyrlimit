@@ -6,6 +6,7 @@ import {
 } from "../collector";
 import { __testing as pricingTesting } from "../pricing";
 import {
+  MODELS_DEV_URL,
   PRICING_URL,
   cleanupDir,
   createClaudeConfigDir,
@@ -190,6 +191,9 @@ describe("collectClaudeUsageSummary", () => {
     registerCleanup(setClaudeConfigDir(baseDir1, baseDir2));
     registerCleanup(
       installFetchMock((url) => {
+        if (url === MODELS_DEV_URL) {
+          return jsonResponse({});
+        }
         expect(url).toBe(PRICING_URL);
 
         return jsonResponse({

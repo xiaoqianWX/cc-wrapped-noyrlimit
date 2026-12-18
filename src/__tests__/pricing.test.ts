@@ -6,6 +6,7 @@ import {
   type ModelPricing,
 } from "../pricing";
 import {
+  MODELS_DEV_URL,
   PRICING_URL,
   installFetchMock,
   jsonResponse,
@@ -30,9 +31,77 @@ afterEach(async () => {
 });
 
 describe("getModelPricing", () => {
-  test("matches exact model IDs and provider-prefixed aliases", async () => {
+  test("falls back to models.dev before LiteLLM and prefers first-party providers", async () => {
+    const requested: string[] = [];
     registerCleanup(
       installFetchMock((url) => {
+        requested.push(url);
+        expect(url).toBe(MODELS_DEV_URL);
+
+        return jsonResponse({
+          aihubmix: {
+            name: "AIHubMix",
+            models: {
+              "claude-future-6": {
+                name: "Claude Future 6",
+                cost: { input: 99, output: 199, cache_read: 9, cache_write: 99 },
+              },
+            },
+          },
+          anthropic: {
+            name: "Anthropic",
+            models: {
+              "claude-future-6": {
+                name: "Claude Future 6",
+                cost: {
+                  input: 6,
+                  output: 30,
+                  cache_read: 0.3,
+                  cache_write: 7.5,
+                  tiers: [
+                    {
+                      input: 12,
+                      output: 45,
+                      cache_read: 0.6,
+                      cache_write: 15,
+                      tier: { type: "context", size: 200_000 },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        });
+      })
+    );
+
+    const pricing = await getModelPricing("claude-future-6");
+    expect(requested).toEqual([MODELS_DEV_URL]);
+    expect(pricing).toEqual({
+      inputCostPerToken: 6 / 1_000_000,
+      inputCostPerTokenAbove200k: null,
+      cacheCreationCostPerToken: 7.5 / 1_000_000,
+      cacheCreationCostPerTokenAbove200k: null,
+      cachedInputCostPerToken: 0.3 / 1_000_000,
+      cachedInputCostPerTokenAbove200k: null,
+      outputCostPerToken: 30 / 1_000_000,
+      outputCostPerTokenAbove200k: null,
+      longContextPricing: {
+        promptTokenThreshold: 200_000,
+        inputCostPerToken: 12 / 1_000_000,
+        cacheCreationCostPerToken: 15 / 1_000_000,
+        cachedInputCostPerToken: 0.6 / 1_000_000,
+        outputCostPerToken: 45 / 1_000_000,
+      },
+    });
+  });
+
+  test("falls back to LiteLLM when models.dev misses and matches exact IDs and aliases", async () => {
+    registerCleanup(
+      installFetchMock((url) => {
+        if (url === MODELS_DEV_URL) {
+          return jsonResponse({});
+        }
         expect(url).toBe(PRICING_URL);
 
         return jsonResponse({
@@ -40,11 +109,21 @@ describe("getModelPricing", () => {
             input_cost_per_token: 0.1,
             output_cost_per_token: 0.2,
           },
-          "anthropic/claude-opus-4-20250514": {
+          "anthropic/claude-3-opus-20240229": {
             input_cost_per_token: 0.3,
             output_cost_per_token: 0.4,
             cache_creation_input_token_cost: 0.5,
             cache_read_input_token_cost: 0.6,
+          },
+          "claude-future-lite": {
+            input_cost_per_token: 1e-6,
+            output_cost_per_token: 5e-6,
+            cache_creation_input_token_cost: 1.25e-6,
+            cache_read_input_token_cost: 1e-7,
+            input_cost_per_token_above_100k_tokens: 5e-6,
+            output_cost_per_token_above_100k_tokens: 2.5e-5,
+            cache_creation_input_token_cost_above_100k_tokens: 6.25e-6,
+            cache_read_input_token_cost_above_100k_tokens: 5e-7,
           },
         });
       })
@@ -61,7 +140,7 @@ describe("getModelPricing", () => {
       outputCostPerTokenAbove200k: null,
     });
 
-    await expect(getModelPricing("claude-opus-4")).resolves.toEqual({
+    await expect(getModelPricing("claude-3-opus")).resolves.toEqual({
       inputCostPerToken: 0.3,
       inputCostPerTokenAbove200k: null,
       cacheCreationCostPerToken: 0.5,
@@ -71,11 +150,30 @@ describe("getModelPricing", () => {
       outputCostPerToken: 0.4,
       outputCostPerTokenAbove200k: null,
     });
+
+    await expect(getModelPricing("claude-future-lite")).resolves.toMatchObject({
+      inputCostPerToken: 1e-6,
+      longContextPricing: {
+        promptTokenThreshold: 100_000,
+        inputCostPerToken: 5e-6,
+        outputCostPerToken: 2.5e-5,
+      },
+    });
   });
 
   test("returns null for unknown models instead of doing substring guesses", async () => {
     registerCleanup(
       installFetchMock((url) => {
+        if (url === MODELS_DEV_URL) {
+          return jsonResponse({
+            openai: {
+              name: "OpenAI",
+              models: {
+                "gpt-4o-mini": { name: "GPT-4o Mini", cost: { input: 1, output: 2 } },
+              },
+            },
+          });
+        }
         expect(url).toBe(PRICING_URL);
 
         return jsonResponse({
@@ -89,10 +187,16 @@ describe("getModelPricing", () => {
     await expect(getModelPricing("gpt-4o")).resolves.toBeNull();
   });
 
-  test("returns null when the pricing dataset fetch fails", async () => {
+  test("returns null when both online pricing datasets fail", async () => {
+    const originalWarn = console.warn;
+    console.warn = () => {};
+    registerCleanup(() => {
+      console.warn = originalWarn;
+    });
+
     registerCleanup(
       installFetchMock((url) => {
-        expect(url).toBe(PRICING_URL);
+        expect([MODELS_DEV_URL, PRICING_URL]).toContain(url);
         return new Response("boom", { status: 503 });
       })
     );
@@ -101,10 +205,15 @@ describe("getModelPricing", () => {
   });
 
   test.each([
+    ["claude-fable-5-2", [8, 10, 0.2, 40]],
+    ["claude-mythos-5-2", [8, 10, 0.2, 40]],
     ["claude-fable-5-1", [10, 12.5, 0.25, 50]],
     ["claude-opus-5-5", [4, 5, 0.2, 20]],
     ["claude-opus-5-5[1m]", [4, 5, 0.2, 20]],
+    ["bedrock/claude-opus-5-5", [4, 5, 0.2, 20]],
+    ["anthropic/claude-opus-4.8", [5, 6.25, 0.5, 25]],
     ["claude-opus-5", [5, 6.25, 0.5, 25]],
+    ["claude-opus-4-5", [5, 6.25, 0.5, 25]],
     ["claude-sonnet-5-5", [2, 2.5, 0.1, 10]],
     ["claude-sonnet-5", [2, 2.5, 0.2, 10]],
     ["claude-haiku-5-5", [0.1, 0.125, 0.01, 0.5]],

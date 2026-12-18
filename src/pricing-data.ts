@@ -13,7 +13,7 @@ export interface LocalModelPricing extends LocalModelRates {
 
 // Anthropic first-party API rates per 1M tokens (5-minute cache writes).
 // https://platform.claude.com/docs/en/about-claude/pricing
-// These take precedence over the LiteLLM dataset, which lags new releases.
+// These take precedence over the online models.dev and LiteLLM fallbacks.
 // Claude 4.6+ (except Haiku 5.5) bill the full 1M context at standard rates.
 export const LOCAL_MODEL_PRICING: Record<string, LocalModelPricing> = {
   "claude-fable-5-2": {
@@ -82,6 +82,24 @@ export const LOCAL_MODEL_PRICING: Record<string, LocalModelPricing> = {
     cacheReadCostPerMToken: 0.5,
     outputCostPerMToken: 25,
   },
+  "claude-opus-4-5": {
+    inputCostPerMToken: 5,
+    cacheWriteCostPerMToken: 6.25,
+    cacheReadCostPerMToken: 0.5,
+    outputCostPerMToken: 25,
+  },
+  "claude-opus-4-1": {
+    inputCostPerMToken: 15,
+    cacheWriteCostPerMToken: 18.75,
+    cacheReadCostPerMToken: 1.5,
+    outputCostPerMToken: 75,
+  },
+  "claude-opus-4": {
+    inputCostPerMToken: 15,
+    cacheWriteCostPerMToken: 18.75,
+    cacheReadCostPerMToken: 1.5,
+    outputCostPerMToken: 75,
+  },
   "claude-sonnet-5-5": {
     inputCostPerMToken: 2,
     cacheWriteCostPerMToken: 2.5,
@@ -95,6 +113,18 @@ export const LOCAL_MODEL_PRICING: Record<string, LocalModelPricing> = {
     outputCostPerMToken: 10,
   },
   "claude-sonnet-4-6": {
+    inputCostPerMToken: 3,
+    cacheWriteCostPerMToken: 3.75,
+    cacheReadCostPerMToken: 0.3,
+    outputCostPerMToken: 15,
+  },
+  "claude-sonnet-4-5": {
+    inputCostPerMToken: 3,
+    cacheWriteCostPerMToken: 3.75,
+    cacheReadCostPerMToken: 0.3,
+    outputCostPerMToken: 15,
+  },
+  "claude-sonnet-4": {
     inputCostPerMToken: 3,
     cacheWriteCostPerMToken: 3.75,
     cacheReadCostPerMToken: 0.3,

@@ -104,6 +104,8 @@ Claude Code Wrapped reads data from your local Claude Code installation:
 
 No data is sent anywhere. Everything is processed locally.
 
+Token pricing for cost estimates checks the local table in `src/pricing-data.ts` first, then falls back lazily to [models.dev](https://models.dev/api.json) and LiteLLM's pricing table when a model is not listed locally.
+
 ## Building
 
 ### Development
