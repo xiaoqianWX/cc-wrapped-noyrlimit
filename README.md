@@ -61,9 +61,9 @@ cc-wrapped-noyrlimit
 - GitHub-style activity heatmap
 - Top models and providers breakdown
 - Usage cost (when available)
-- Shareable PNG image
+- Shareable PNG wrapped card and daily token rate chart (tokens/s, 3-day weighted average)
 - Inline image display (Ghostty, Kitty, iTerm2, WezTerm, Konsole)
-- Auto-copy to clipboard
+- Auto-copy to clipboard and post-card action menu
 - Interactive dashboard in your browser
 
 ## Terminal Support
@@ -84,9 +84,9 @@ The wrapped image displays natively in terminals that support inline images:
 The tool generates:
 
 1. **Terminal Summary** — Quick stats overview in your terminal
-2. **PNG Image** — A beautiful, shareable wrapped card saved to your home directory
+2. **PNG Cards** — Shareable wrapped card and daily token rate card (accessible from the post-card action menu)
 3. **Clipboard** — Automatically copies the image to your clipboard
-4. **Dashboard** — An interactive page in your browser, if you say yes when asked (or pass `--web`)
+4. **Dashboard** — An interactive page in your browser from the action menu (or pass `--web`)
 
 ### Interactive dashboard
 

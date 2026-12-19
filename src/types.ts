@@ -1,5 +1,7 @@
 // Types for Claude Code Wrapped
 
+import type { TokenRateChart } from "./rates";
+
 export interface SessionData {
   id: string;
   version: string;
@@ -121,6 +123,9 @@ export interface ClaudeCodeStats {
 
   // Weekday activity distribution (0=Sunday, 6=Saturday)
   weekdayActivity: WeekdayActivity;
+
+  // Daily average token rate series (optional for backward compatibility with test fixtures)
+  tokenRate?: TokenRateChart | null;
 }
 
 export interface WeekdayActivity {

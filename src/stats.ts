@@ -1,6 +1,7 @@
 import type { ClaudeCodeStats, ModelStats, ProviderStats, WeekdayActivity } from "./types";
 import { collectClaudeProjects, collectClaudeUsageSummary, loadClaudeStatsCache } from "./collector";
 import { fetchModelsData, getModelDisplayName, getModelProvider, getProviderDisplayName } from "./models";
+import { buildTokenRateChart, parseDateKeyToDayNumber, recordDailyModelTokens } from "./rates";
 
 export async function calculateStats(year: number): Promise<ClaudeCodeStats> {
   const [, statsCache, projects, usageSummary] = await Promise.all([
@@ -205,6 +206,46 @@ export async function calculateStats(year: number): Promise<ClaudeCodeStats> {
     : findFirstActivityDate(dailyActivity);
   const daysSinceFirstSession = Math.floor((Date.now() - firstSessionDate.getTime()) / (1000 * 60 * 60 * 24));
 
+  const rateDailyTotals = new Map<number, number>();
+  const rateDailyByModel = new Map<number, Map<string, number>>();
+  if (usageSummary.dailyTokenTotals.size > 0) {
+    for (const [day, tokens] of usageSummary.dailyTokenTotals.entries()) {
+      rateDailyTotals.set(day, tokens);
+    }
+    for (const [day, byModel] of usageSummary.dailyTokensByModel.entries()) {
+      const displayMap = new Map<string, number>();
+      for (const [modelId, tokens] of byModel.entries()) {
+        const displayName = getModelDisplayName(modelId);
+        displayMap.set(displayName, (displayMap.get(displayName) ?? 0) + tokens);
+      }
+      rateDailyByModel.set(day, displayMap);
+    }
+  } else {
+    for (const entry of statsCache.dailyModelTokens ?? []) {
+      const day = entry?.date ? parseDateKeyToDayNumber(entry.date) : null;
+      if (day === null) continue;
+      for (const [modelId, tokens] of Object.entries(entry.tokensByModel ?? {})) {
+        if (modelId === "<synthetic>") continue;
+        const displayName = modelId && modelId !== "unknown" ? getModelDisplayName(modelId) : null;
+        recordDailyModelTokens(rateDailyTotals, rateDailyByModel, day, displayName, tokens);
+      }
+    }
+  }
+
+  const activityHintDays = new Set<number>();
+  for (const [dateKey, count] of dailyActivity.entries()) {
+    if (count > 0) {
+      const day = parseDateKeyToDayNumber(dateKey);
+      if (day !== null) activityHintDays.add(day);
+    }
+  }
+  const tokenRate = buildTokenRateChart({
+    year,
+    dailyTotals: rateDailyTotals,
+    dailyByModel: rateDailyByModel,
+    activityHintDays,
+  });
+
   return {
     year,
     firstSessionDate,
@@ -232,6 +273,7 @@ export async function calculateStats(year: number): Promise<ClaudeCodeStats> {
     dailyActivity,
     mostActiveDay,
     weekdayActivity,
+    tokenRate,
   };
 }
 

@@ -7,6 +7,7 @@ import os from "node:os";
 import { createInterface } from "node:readline";
 import { normalizeModelId } from "./models";
 import { calculateCostUSD, getModelPricing, type ModelPricing } from "./pricing";
+import { localDayNumber, recordDailyModelTokens } from "./rates";
 
 export interface ClaudeStatsCache {
   version?: number;
@@ -68,6 +69,8 @@ export interface ClaudeUsageSummary {
   totalMessages: number;
   totalSessions: number;
   totalWebSearchRequests: number;
+  dailyTokenTotals: Map<number, number>;
+  dailyTokensByModel: Map<number, Map<string, number>>;
 }
 
 export async function checkClaudeDataExists(): Promise<boolean> {
@@ -124,6 +127,8 @@ export async function collectClaudeUsageSummary(year: number): Promise<ClaudeUsa
   const pricingCache = new Map<string, ModelPricing | null>();
   const latestEntries = new Map<string, any>();
   const dailyActivity = new Map<string, number>();
+  const dailyTokenTotals = new Map<number, number>();
+  const dailyTokensByModel = new Map<number, Map<string, number>>();
   const sessionIds = new Set<string>();
   // Prompts the user typed, deduped by uuid (resumed sessions copy earlier turns).
   const prompts = new Map<string, Date>();
@@ -235,6 +240,14 @@ export async function collectClaudeUsageSummary(year: number): Promise<ClaudeUsa
     totalTokens += entryTotal;
     totalWebSearchRequests += webSearchRequests;
 
+    if (entryTotal > 0 && model !== "<synthetic>") {
+      const tsMs = new Date(entry.timestamp).getTime();
+      if (Number.isFinite(tsMs) && tsMs <= Date.now()) {
+        const namedModel = typeof model === "string" && model.trim() !== "" && model !== "unknown" ? model : null;
+        recordDailyModelTokens(dailyTokenTotals, dailyTokensByModel, localDayNumber(tsMs), namedModel, entryTotal);
+      }
+    }
+
     if (typeof model === "string" && model.trim() !== "") {
       modelTokenTotals.set(model, (modelTokenTotals.get(model) || 0) + entryTotal);
       const currentModelUsage = modelUsage.get(model) ?? {
@@ -289,6 +302,8 @@ export async function collectClaudeUsageSummary(year: number): Promise<ClaudeUsa
     totalMessages,
     totalSessions: sessionIds.size,
     totalWebSearchRequests,
+    dailyTokenTotals,
+    dailyTokensByModel,
   };
 }
 
